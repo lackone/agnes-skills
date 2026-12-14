@@ -66,7 +66,7 @@ description: Agnes Video 2.5 Flash 轻量异步视频生成，支持文生视频
 ## 提交与轮询
 
 1. 创建后保存 `video_id`；所有模式推荐带 `model_name` 查询，纯 `video_id` 查询仅适用于 `mode: "text"`。
-2. 每隔 1–2 秒轮询，直到 `status` 为 `completed` 或 `failed`。
+2. 每隔 3 秒轮询一次，直到 `status` 为 `completed` 或 `failed`；单任务轮询总等待上限 30 分钟（1800 秒），超时即终止。
 3. 只有 `completed` 时顶层 `url` 可交付；`internal_status` / `internal_progress` 是内部字段，以 `status` / `progress` 为准。
 4. 进度在生成中常停留在 10，完成后跳 100，属正常现象。
 
@@ -127,6 +127,7 @@ description: Agnes Video 2.5 Flash 轻量异步视频生成，支持文生视频
 ## 批量生成与本地下载
 
 - `batch-videos.py` 读取 JSON 数组（每项含 `prompt`/`seconds`/`aspect_ratio` 及可选 `images`/`audios`），线程池并发提交并轮询，默认最多 4 个并发，`--concurrency` 可覆盖；脚本不在进程内下载，逐条进度写 stderr，stdout 只输出一份汇总 JSON `{"ok": true, "results": [...]}`。
+- **限流 RPM 6**：创建任务 `POST /v1/videos` 每分钟最多 6 次；并发 ≤4 路且创建节奏 ≤6 个/分钟。超过 6 个待生成任务时按每批 ≤6 个分批，上一批满 1 分钟后再发下一批（例：8 个 = 第一批 6 个 + 第二批 2 个）；轮询查询不占创建配额。命中 429 按 `Retry-After` 退避，不抢发、不重复提交。
 - 落盘由调度方逐条另起独立 `download.py <url> <videos 绝对路径> <index>` 后台进程完成，与生成进程解耦；下载逻辑复用 `media_download.py`，流式写入，单文件默认上限 512 MiB，瞬态错误有限重试，扩展名取 Content-Type，回退到 URL 后缀。
 - 每个请求项仍受 Flash 专属限制：图片 ≤5、音频 ≤3、不支持 `videos`。
 

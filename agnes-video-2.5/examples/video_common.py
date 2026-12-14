@@ -50,7 +50,7 @@ def submit(payload):
     return video_id, result
 
 
-def poll(video_id, model_name, interval=2, max_seconds=600):
+def poll(video_id, model_name, interval=3, max_seconds=1800):
     """Poll /agnesapi until completed or failed; return final response."""
     load_env.load_env()
     base = load_env.base_url().replace("/v1", "")
